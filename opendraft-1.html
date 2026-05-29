@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Opendraft</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=DM+Serif+Display&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ink: #1a1a1a; --ink-mid: #555; --ink-faint: #999;
+  --rule: #e8e8e8; --rule-dark: #ccc;
+  --paper: #fff; --bg: #f0efed;
+  --teal: #1a7a6e; --teal-soft: #eef7f6; --teal-mid: #2a9d8f;
+  --amber: #e67e22; --amber-soft: #fef9f0;
+  --red: #c0392b; --red-soft: #fdf0ef;
+  --green: #27ae60; --green-soft: #edfaf3;
+  --bar: 52px; --binder: 240px;
+}
+body { font-family: 'Geist', sans-serif; font-size: 14px; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+/* ── TOOLBAR ── */
+#bar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--bar);
+  background: var(--ink); border-bottom: 1px solid #333;
+  display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  z-index: 9999; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}
+#logo { font-family: 'DM Serif Display', serif; font-size: 20px; letter-spacing: -0.5px; white-space: nowrap; flex-shrink: 0; cursor: pointer; color: #fff; }
+#logo em { color: var(--teal-mid); font-style: normal; }
+.sep { width: 1px; height: 24px; background: #444; flex-shrink: 0; }
+.gap { flex: 1; min-width: 0; }
+.tbtn { font-family: 'Geist', sans-serif; font-size: 13px; font-weight: 500; padding: 6px 13px; border-radius: 6px; flex-shrink: 0; border: 1px solid #444; background: #2a2a2a; color: #ddd; cursor: pointer; white-space: nowrap; line-height: 1; }
+.tbtn:hover { background: #383838; color: #fff; }
+.tbtn.light { background: var(--teal); color: #fff; border-color: var(--teal); }
+.tbtn.light:hover { background: var(--teal-mid); }
+#btn-burger { width: 36px; height: 36px; padding: 0; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid #444; border-radius: 6px; background: #2a2a2a; cursor: pointer; }
+#btn-burger span { display: block; width: 16px; height: 2px; background: #ddd; border-radius: 1px; }
+#btn-burger:hover { background: #383838; }
+#user-pill { font-size: 11px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; flex-shrink: 0; }
+
+/* View tabs */
+.vtab { font-family: 'Geist', sans-serif; font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 5px; border: 1px solid transparent; background: none; color: #888; cursor: pointer; flex-shrink: 0; }
+.vtab:hover { background: #2a2a2a; color: #ddd; }
+.vtab.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+/* Word count display */
+#wc-display { font-size: 12px; color: #888; white-space: nowrap; flex-shrink: 0; font-family: 'Geist', sans-serif; }
+#wc-display span { color: var(--teal-mid); font-weight: 600; }
+
+/* Burger dropdown */
+#burger-menu { position: fixed; top: calc(var(--bar) + 4px); right: 16px; background: var(--paper); border: 1px solid var(--rule-dark); border-radius: 8px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.16); z-index: 99999; display: none; min-width: 220px; }
+#burger-menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; font-family: 'Geist', sans-serif; font-size: 13px; color: var(--ink); background: none; border: none; border-radius: 5px; cursor: pointer; }
+#burger-menu button:hover { background: #f4f4f4; }
+#burger-menu button.red { color: var(--red); }
+#burger-menu .msep { height: 1px; background: var(--rule); margin: 4px 0; }
+
+/* ── BINDER (sidebar) ── */
+#binder { position: fixed; top: var(--bar); left: 0; bottom: 0; width: var(--binder); background: #1e1e1e; border-right: 1px solid #2a2a2a; display: flex; flex-direction: column; z-index: 500; }
+#binder-head { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 12px; border-bottom: 1px solid #2a2a2a; flex-shrink: 0; }
+#binder-project { font-size: 12px; font-weight: 600; color: #aaa; text-transform: uppercase; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+#binder-body { flex: 1; overflow-y: auto; padding: 8px 0; }
+
+/* Binder sections */
+.binder-section { margin-bottom: 4px; }
+.binder-section-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; cursor: pointer; }
+.binder-section-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: #666; }
+.binder-section-add { font-size: 14px; color: #555; background: none; border: none; cursor: pointer; padding: 0 4px; line-height: 1; }
+.binder-section-add:hover { color: var(--teal-mid); }
+.binder-items { list-style: none; }
+.binder-item { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 20px; cursor: pointer; border-left: 2px solid transparent; }
+.binder-item:hover { background: #2a2a2a; }
+.binder-item.on { background: #2a3a38; border-left-color: var(--teal-mid); }
+.binder-item-icon { font-size: 12px; flex-shrink: 0; opacity: 0.7; }
+.binder-item-title { font-size: 12px; color: #bbb; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.binder-item.on .binder-item-title { color: #fff; }
+.binder-item-wc { font-size: 10px; color: #555; flex-shrink: 0; }
+.binder-item.on .binder-item-wc { color: #888; }
+.binder-item-del { font-size: 11px; color: #555; background: none; border: none; cursor: pointer; padding: 0 2px; opacity: 0; flex-shrink: 0; }
+.binder-item:hover .binder-item-del { opacity: 1; }
+.binder-item-del:hover { color: var(--red); }
+
+/* Project switcher in binder */
+#project-switcher { border-top: 1px solid #2a2a2a; padding: 8px; flex-shrink: 0; }
+#btn-switch-project { width: 100%; font-family: 'Geist', sans-serif; font-size: 12px; color: #666; background: none; border: 1px solid #333; border-radius: 5px; padding: 7px 10px; cursor: pointer; text-align: left; }
+#btn-switch-project:hover { border-color: var(--teal); color: var(--teal-mid); }
+
+#binder-open { position: fixed; top: calc(var(--bar) + 10px); left: 0; background: var(--ink); border: 1px solid #444; border-left: none; border-radius: 0 6px 6px 0; padding: 8px 10px; font-family: 'Geist', sans-serif; font-size: 12px; color: #888; cursor: pointer; z-index: 500; display: none; }
+#binder-open:hover { color: #fff; }
+
+/* ── MAIN ── */
+#main { margin-left: var(--binder); padding-top: calc(var(--bar) + 0px); min-height: 100vh; }
+
+/* ── WRITE VIEW ── */
+#write-view { display: none; padding: 40px 0 80px; }
+#write-inner { max-width: 680px; margin: 0 auto; padding: 0 24px; }
+#doc-titlebar { margin-bottom: 28px; }
+#doc-title-input { font-family: 'DM Serif Display', serif; font-size: 28px; color: var(--ink); border: none; outline: none; width: 100%; background: transparent; line-height: 1.3; }
+#doc-title-input::placeholder { color: #ccc; }
+#doc-synopsis-input { font-family: 'Geist', sans-serif; font-size: 13px; color: var(--ink-faint); border: none; outline: none; width: 100%; background: transparent; resize: none; margin-top: 6px; line-height: 1.5; }
+#doc-synopsis-input::placeholder { color: #ddd; }
+#doc-divider { height: 1px; background: var(--rule); margin: 16px 0; }
+#doc-editor { font-family: 'Lora', serif; font-size: 16px; line-height: 1.85; color: var(--ink); outline: none; min-height: 500px; white-space: pre-wrap; word-wrap: break-word; }
+#doc-editor:empty::before { content: 'Begin writing here...'; color: #ccc; pointer-events: none; }
+#doc-wc-bar { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-faint); }
+#doc-wc-bar span { color: var(--ink-mid); font-weight: 500; }
+
+/* ── CORKBOARD VIEW ── */
+#cork-view { display: none; padding: 32px; }
+#cork-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+#cork-header h2 { font-family: 'DM Serif Display', serif; font-size: 22px; }
+#cork-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.cork-card { background: #fffef5; border: 1px solid #e8e4d0; border-radius: 4px; padding: 16px; box-shadow: 2px 3px 8px rgba(0,0,0,0.08); cursor: pointer; min-height: 160px; display: flex; flex-direction: column; position: relative; transition: box-shadow 0.15s, transform 0.15s; }
+.cork-card:hover { box-shadow: 3px 5px 14px rgba(0,0,0,0.13); transform: translateY(-1px); }
+.cork-card-title { font-family: 'Geist', sans-serif; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+.cork-card-synopsis { font-size: 12px; color: var(--ink-mid); line-height: 1.5; flex: 1; }
+.cork-card-del { position: absolute; top: 8px; right: 8px; font-size: 11px; color: #ccc; background: none; border: none; cursor: pointer; opacity: 0; }
+.cork-card:hover .cork-card-del { opacity: 1; }
+.cork-card-del:hover { color: var(--red); }
+.cork-add { background: none; border: 2px dashed #ddd; border-radius: 4px; padding: 16px; min-height: 160px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #ccc; font-family: 'Geist', sans-serif; transition: all 0.15s; }
+.cork-add:hover { border-color: var(--teal); color: var(--teal); }
+
+/* ── NOTES VIEW ── */
+#notes-view { display: none; padding: 32px; }
+#notes-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+#notes-header h2 { font-family: 'DM Serif Display', serif; font-size: 22px; }
+#notes-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; height: calc(100vh - var(--bar) - 120px); }
+#notes-list { background: var(--paper); border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.06); overflow-y: auto; }
+.note-item { padding: 12px 14px; border-bottom: 1px solid var(--rule); cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.note-item:hover { background: #f8f8f8; }
+.note-item.on { background: var(--teal-soft); }
+.note-item-icon { font-size: 14px; flex-shrink: 0; }
+.note-item-title { font-size: 13px; color: var(--ink); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-item.on .note-item-title { color: var(--teal); font-weight: 500; }
+.note-item-del { font-size: 11px; color: #ccc; background: none; border: none; cursor: pointer; opacity: 0; }
+.note-item:hover .note-item-del { opacity: 1; }
+.note-item-del:hover { color: var(--red); }
+#note-editor-wrap { background: var(--paper); border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.06); padding: 28px 32px; display: flex; flex-direction: column; }
+#note-title-input { font-family: 'DM Serif Display', serif; font-size: 22px; border: none; outline: none; width: 100%; margin-bottom: 12px; color: var(--ink); }
+#note-title-input::placeholder { color: #ccc; }
+#note-type-select { font-family: 'Geist', sans-serif; font-size: 12px; border: 1px solid var(--rule-dark); border-radius: 5px; padding: 4px 8px; color: var(--ink-mid); background: #fafafa; outline: none; margin-bottom: 16px; cursor: pointer; }
+#note-body { font-family: 'Lora', serif; font-size: 15px; line-height: 1.75; color: var(--ink); outline: none; flex: 1; min-height: 300px; white-space: pre-wrap; word-wrap: break-word; }
+#note-body:empty::before { content: 'Write your note here...'; color: #ccc; pointer-events: none; }
+#notes-empty { display: flex; align-items: center; justify-content: center; background: var(--paper); border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.06); font-size: 13px; color: var(--ink-faint); }
+
+/* ── DASHBOARD ── */
+#dash-view { display: none; padding: 40px 32px; }
+#dash-view h1 { font-family: 'DM Serif Display', serif; font-size: 28px; margin-bottom: 6px; }
+#dash-view .sub { font-size: 13px; color: var(--ink-faint); margin-bottom: 32px; }
+#project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-bottom: 32px; }
+.project-card { background: var(--paper); border-radius: 10px; padding: 22px 24px; box-shadow: 0 1px 6px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.04); cursor: pointer; transition: box-shadow 0.15s; }
+.project-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+.project-card.active-card { border-left: 3px solid var(--teal); }
+.project-card-title { font-family: 'DM Serif Display', serif; font-size: 18px; margin-bottom: 5px; }
+.project-card-desc { font-size: 12px; color: var(--ink-faint); margin-bottom: 14px; line-height: 1.4; min-height: 32px; }
+.project-card-meta { display: flex; align-items: center; justify-content: space-between; }
+.project-card-wc { font-size: 12px; color: var(--ink-faint); }
+.project-card-wc strong { color: var(--teal); }
+.project-progress { height: 4px; background: var(--rule); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+.project-progress-bar { height: 100%; background: var(--teal); border-radius: 2px; transition: width 0.3s; }
+.project-card-del { font-size: 11px; color: #ccc; background: none; border: none; cursor: pointer; font-family: 'Geist', sans-serif; }
+.project-card-del:hover { color: var(--red); }
+.new-project-card { background: none; border: 2px dashed #ddd; border-radius: 10px; padding: 22px 24px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; gap: 8px; font-family: 'Geist', sans-serif; font-size: 13px; color: #ccc; transition: all 0.15s; }
+.new-project-card:hover { border-color: var(--teal); color: var(--teal); }
+
+/* Ownership banner */
+#ownership-banner { background: var(--teal-soft); border: 1px solid #b0ddd8; border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; font-size: 12px; color: var(--teal); line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }
+#ownership-banner .icon { font-size: 16px; flex-shrink: 0; }
+
+/* ── MODALS ── */
+.overlay { position: fixed; inset: 0; z-index: 99000; background: rgba(0,0,0,0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; }
+.modal { background: var(--paper); border-radius: 12px; padding: 34px 38px; width: 440px; max-width: 92vw; box-shadow: 0 20px 50px rgba(0,0,0,0.22); animation: up 0.18s ease; }
+@keyframes up { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.modal h2 { font-family: 'DM Serif Display', serif; font-size: 22px; margin-bottom: 5px; }
+.modal p { font-size: 13px; color: var(--ink-faint); margin-bottom: 22px; line-height: 1.5; }
+.fld { margin-bottom: 14px; }
+.fld label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-mid); margin-bottom: 5px; }
+.fld input, .fld textarea, .fld select { width: 100%; font-family: 'Geist', sans-serif; font-size: 14px; border: 1px solid var(--rule-dark); border-radius: 6px; padding: 9px 11px; outline: none; background: #fafafa; color: var(--ink); resize: none; }
+.fld input:focus, .fld textarea:focus, .fld select:focus { border-color: var(--teal); background: var(--paper); }
+.mbtns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+.merr { font-size: 12px; color: var(--red); margin-top: 10px; min-height: 18px; }
+.mtabs { display: flex; gap: 0; margin-bottom: 22px; border-bottom: 1px solid var(--rule); }
+.mtab { font-family: 'Geist', sans-serif; font-size: 13px; font-weight: 500; padding: 8px 18px; border: none; background: none; cursor: pointer; color: var(--ink-faint); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.mtab.on { color: var(--teal); border-bottom-color: var(--teal); }
+.terms-note { font-size: 11px; color: var(--ink-faint); line-height: 1.5; margin-top: 14px; padding: 10px 12px; background: #f8f8f8; border-radius: 6px; }
+.terms-note strong { color: var(--ink); }
+
+/* ── TOAST ── */
+#toast { position: fixed; bottom: 18px; right: 18px; font-size: 12px; color: var(--ink-faint); font-family: 'Geist', sans-serif; background: var(--paper); padding: 5px 12px; border-radius: 20px; border: 1px solid var(--rule); box-shadow: 0 2px 8px rgba(0,0,0,0.07); opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 9999; }
+#toast.show { opacity: 1; }
+
+/* ── SPLIT VIEW ── */
+#split-view { display: none; }
+#split-left { border-right: 1px solid var(--rule); }
+
+/* ── PRINT ── */
+@media print {
+  #bar, #binder, #binder-open, #toast, #burger-menu, .overlay { display: none !important; }
+  body { background: white; }
+  #main { margin-left: 0 !important; }
+  #write-view { padding: 40px; }
+}
+
+/* scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+#binder ::-webkit-scrollbar-thumb { background: #333; }
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="bar">
+  <div id="logo" onclick="showDash()">Open<em>draft</em></div>
+  <div class="sep"></div>
+  <button class="vtab" id="vtab-write" onclick="switchView('write')">✍️ Write</button>
+  <button class="vtab" id="vtab-cork" onclick="switchView('cork')">📌 Corkboard</button>
+  <button class="vtab" id="vtab-notes" onclick="switchView('notes')">📋 Notes</button>
+  <div class="sep"></div>
+  <div id="wc-display">— words</div>
+  <div class="gap"></div>
+  <span id="user-pill"></span>
+  <button class="tbtn light" onclick="doSave()" title="Save">💾 Save</button>
+  <button id="btn-burger" onclick="toggleBurger(event)">
+    <span></span><span></span><span></span>
+  </button>
+</div>
+
+<!-- BURGER MENU -->
+<div id="burger-menu">
+  <button onclick="doSave();closeBurger()">💾 Save Project</button>
+  <button onclick="doPrint();closeBurger()">🖨️ Print / Export</button>
+  <button onclick="openProjectModal(true);closeBurger()">✏️ Edit Project Details</button>
+  <div class="msep"></div>
+  <button onclick="showDash();closeBurger()">🏠 All Projects</button>
+  <button onclick="openNewProject();closeBurger()">📁 New Project</button>
+  <div class="msep"></div>
+  <button class="red" onclick="doSignOut();closeBurger()">Sign Out</button>
+</div>
+
+<!-- BINDER -->
+<div id="binder">
+  <div id="binder-head">
+    <span id="binder-project">No Project</span>
+  </div>
+  <div id="binder-body">
+    <!-- Manuscript section -->
+    <div class="binder-section">
+      <div class="binder-section-head" onclick="toggleSection('manuscript')">
+        <span class="binder-section-label">📖 Manuscript</span>
+        <button class="binder-section-add" onclick="event.stopPropagation();addDocument()" title="Add scene/chapter">+</button>
+      </div>
+      <ul class="binder-items" id="binder-docs"></ul>
+    </div>
+    <!-- Notes section -->
+    <div class="binder-section">
+      <div class="binder-section-head" onclick="switchView('notes')">
+        <span class="binder-section-label">📋 Research & Notes</span>
+        <button class="binder-section-add" onclick="event.stopPropagation();switchView('notes');addNote()" title="Add note">+</button>
+      </div>
+    </div>
+    <!-- Corkboard section -->
+    <div class="binder-section">
+      <div class="binder-section-head" onclick="switchView('cork')">
+        <span class="binder-section-label">📌 Corkboard</span>
+        <button class="binder-section-add" onclick="event.stopPropagation();switchView('cork');addCard()" title="Add card">+</button>
+      </div>
+    </div>
+  </div>
+  <div id="project-switcher">
+    <button id="btn-switch-project" onclick="showDash()">⇄ Switch Project</button>
+  </div>
+</div>
+<button id="binder-open" onclick="showBinder()">☰ Binder</button>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- DASHBOARD -->
+  <div id="dash-view">
+    <h1>My Projects</h1>
+    <p class="sub">Every story starts here.</p>
+    <div id="ownership-banner">
+      <span class="icon">🛡️</span>
+      <span>Your writing belongs to you. Opendraft claims no rights over your work. Everything is private by default — you choose what to share.</span>
+    </div>
+    <div id="project-grid">
+      <button class="new-project-card" onclick="openNewProject()">
+        <span style="font-size:28px">+</span>
+        <span>New Project</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- WRITE VIEW -->
+  <div id="write-view">
+    <div id="write-inner">
+      <div id="doc-titlebar">
+        <input type="text" id="doc-title-input" placeholder="Chapter or scene title..." oninput="onDocTitleChange()">
+        <textarea id="doc-synopsis-input" rows="2" placeholder="Synopsis (optional — appears on your corkboard card)..." oninput="onDocSynopsisChange()"></textarea>
+      </div>
+      <div id="doc-divider"></div>
+      <div id="doc-editor" contenteditable="true" spellcheck="true" oninput="onEditorInput()"></div>
+      <div id="doc-wc-bar">
+        <span id="doc-wc">0</span> words in this section &nbsp;·&nbsp; <span id="proj-wc-inline">0</span> words total
+      </div>
+    </div>
+  </div>
+
+  <!-- CORKBOARD VIEW -->
+  <div id="cork-view">
+    <div id="cork-header">
+      <h2>Corkboard</h2>
+      <button class="tbtn" onclick="addCard()">+ New Card</button>
+    </div>
+    <div id="cork-grid"></div>
+  </div>
+
+  <!-- NOTES VIEW -->
+  <div id="notes-view">
+    <div id="notes-header">
+      <h2>Research & Notes</h2>
+      <button class="tbtn" onclick="addNote()">+ New Note</button>
+    </div>
+    <div id="notes-layout">
+      <div id="notes-list"></div>
+      <div id="note-editor-wrap" style="display:none">
+        <input type="text" id="note-title-input" placeholder="Note title..." oninput="onNoteTitleChange()">
+        <select id="note-type-select" onchange="onNoteTypeChange()">
+          <option value="general">General</option>
+          <option value="character">Character</option>
+          <option value="research">Research</option>
+          <option value="worldbuilding">World Building</option>
+          <option value="plot">Plot</option>
+        </select>
+        <div id="note-body" contenteditable="true" spellcheck="true" oninput="onNoteBodyChange()"></div>
+      </div>
+      <div id="notes-empty">Select a note or create a new one</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<!-- AUTH MODAL -->
+<div class="overlay" id="auth-overlay">
+  <div class="modal">
+    <h2>Open<em style="color:var(--teal);font-style:normal">draft</em></h2>
+    <p>Free long-form writing. Sign in to save your work to the cloud.</p>
+    <div class="mtabs">
+      <button class="mtab on" id="tab-in" onclick="switchTab('in')">Sign In</button>
+      <button class="mtab" id="tab-up" onclick="switchTab('up')">Sign Up</button>
+    </div>
+    <div class="fld"><label>Email</label><input type="email" id="a-email" placeholder="you@example.com"></div>
+    <div class="fld"><label>Password</label><input type="password" id="a-pass" placeholder="••••••••"></div>
+    <div class="merr" id="a-err"></div>
+    <div class="mbtns">
+      <button class="tbtn light" id="a-btn" onclick="doAuth()">Sign In</button>
+    </div>
+    <div class="terms-note">
+      <strong>Your writing is yours.</strong> Opendraft stores your work solely to give you cloud access. We claim no rights over anything you write. We will never use your writing for AI training or any other purpose.
+    </div>
+  </div>
+</div>
+
+<!-- NEW / EDIT PROJECT MODAL -->
+<div class="overlay" id="project-overlay" style="display:none">
+  <div class="modal">
+    <h2 id="proj-modal-title">New Project</h2>
+    <p>Give your project a name and set a word count goal.</p>
+    <div class="fld"><label>Title</label><input type="text" id="p-title" placeholder="e.g. The Long Winter"></div>
+    <div class="fld"><label>Description</label><textarea id="p-desc" rows="2" placeholder="A brief description of your project..."></textarea></div>
+    <div class="fld"><label>Word Count Target</label><input type="number" id="p-target" placeholder="e.g. 80000" min="0"></div>
+    <div class="merr" id="p-err"></div>
+    <div class="mbtns">
+      <button class="tbtn" onclick="closeProjectModal()">Cancel</button>
+      <button class="tbtn light" onclick="saveProject()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- CARD MODAL -->
+<div class="overlay" id="card-overlay" style="display:none">
+  <div class="modal">
+    <h2>Corkboard Card</h2>
+    <p>A scene, chapter, or plot point for your board.</p>
+    <div class="fld"><label>Title</label><input type="text" id="c-title" placeholder="Scene or chapter title"></div>
+    <div class="fld"><label>Synopsis</label><textarea id="c-synopsis" rows="3" placeholder="What happens in this scene?"></textarea></div>
+    <div class="merr" id="c-err"></div>
+    <div class="mbtns">
+      <button class="tbtn" onclick="closeCardModal()">Cancel</button>
+      <button class="tbtn light" onclick="saveCard()">Save Card</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+var SUPABASE_KEY = 'sb_publishable_xcN2hmC7O8oyyZUG7OiMjQ_bW1i4-9u';
+var SUPABASE_URL = 'https://topprtphgnbnxdxigulc.supabase.co';
+var sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+var currentUser = null;
+var authTab = 'in';
+var P = null; // current project
+var projects = [];
+var docs = []; // binder documents
+var notes = [];
+var cards = [];
+var currentDoc = null;
+var currentNote = null;
+var currentView = 'write';
+var editingCardId = null;
+var saveTimer = null;
+var docSaveTimer = null;
+var noteSaveTimer = null;
+var isEditingProject = false;
+
+/* ── BURGER ── */
+function toggleBurger(e) { e.stopPropagation(); var m=document.getElementById('burger-menu'); m.style.display=m.style.display==='block'?'none':'block'; }
+function closeBurger() { document.getElementById('burger-menu').style.display='none'; }
+
+/* ── AUTH ── */
+function switchTab(t) {
+  authTab=t;
+  document.getElementById('tab-in').classList.toggle('on',t==='in');
+  document.getElementById('tab-up').classList.toggle('on',t==='up');
+  document.getElementById('a-btn').textContent=t==='in'?'Sign In':'Create Account';
+  document.getElementById('a-err').textContent='';
+}
+
+async function doAuth() {
+  var email=document.getElementById('a-email').value.trim();
+  var pass=document.getElementById('a-pass').value;
+  var err=document.getElementById('a-err');
+  err.textContent='';
+  if(!email||!pass){err.textContent='Please enter email and password.';return;}
+  var btn=document.getElementById('a-btn');
+  btn.textContent='Please wait…';btn.disabled=true;
+  var res;
+  if(authTab==='in'){res=await sb.auth.signInWithPassword({email:email,password:pass});}
+  else{res=await sb.auth.signUp({email:email,password:pass});}
+  btn.disabled=false;btn.textContent=authTab==='in'?'Sign In':'Create Account';
+  if(res.error){err.textContent=res.error.message;return;}
+  currentUser=res.data.user;
+  document.getElementById('auth-overlay').style.display='none';
+  onSignedIn();
+}
+
+async function doSignOut() {
+  await sb.auth.signOut();
+  currentUser=null;P=null;projects=[];docs=[];notes=[];cards=[];currentDoc=null;currentNote=null;
+  document.getElementById('user-pill').textContent='';
+  document.getElementById('auth-overlay').style.display='flex';
+  document.getElementById('a-email').value='';document.getElementById('a-pass').value='';
+  switchTab('in');
+}
+
+async function onSignedIn() {
+  document.getElementById('user-pill').textContent=currentUser.email;
+  await loadProjects();
+  if(projects.length>0){
+    await openProject(projects[0].id);
+  } else {
+    showDash();openNewProject();
+  }
+  startAutoSave();
+}
+
+/* ── PROJECTS ── */
+async function loadProjects() {
+  var res=await sb.from('od_projects').select('*').order('updated_at',{ascending:false});
+  if(res.error){toast('Error loading projects');return;}
+  projects=res.data||[];
+}
+
+function renderDash() {
+  var grid=document.getElementById('project-grid');
+  grid.innerHTML='<button class="new-project-card" onclick="openNewProject()"><span style="font-size:28px">+</span><span>New Project</span></button>';
+  projects.forEach(function(proj){
+    var pct=proj.target_words>0?Math.min(100,Math.round((proj.words_written/proj.target_words)*100)):0;
+    var card=document.createElement('div');
+    card.className='project-card'+(P&&P.id===proj.id?' active-card':'');
+    card.innerHTML='<div class="project-card-title">'+esc(proj.title)+'</div>'
+      +'<div class="project-card-desc">'+esc(proj.description||'No description')+'</div>'
+      +'<div class="project-card-meta">'
+      +'<div class="project-card-wc"><strong>'+numFmt(proj.words_written||0)+'</strong>'+(proj.target_words?' / '+numFmt(proj.target_words):'')+' words</div>'
+      +'<button class="project-card-del" onclick="event.stopPropagation();deleteProject(\''+proj.id+'\')">Delete</button>'
+      +'</div>'
+      +(proj.target_words?'<div class="project-progress"><div class="project-progress-bar" style="width:'+pct+'%"></div></div>':'');
+    card.addEventListener('click',function(){openProject(proj.id);});
+    grid.insertBefore(card,grid.firstChild);
+  });
+}
+
+async function openProject(id) {
+  var res=await sb.from('od_projects').select('*').eq('id',id).single();
+  if(res.error){toast('Error loading project');return;}
+  P=res.data;
+  document.getElementById('binder-project').textContent=P.title;
+  await loadDocs();await loadNotes();await loadCards();
+  showMainView();
+  if(docs.length>0){openDoc(docs[0].id);}
+  else{switchView('write');}
+  updateWcDisplay();
+}
+
+function showDash() {
+  hideAllViews();
+  document.getElementById('dash-view').style.display='';
+  document.getElementById('vtab-write').classList.remove('on');
+  document.getElementById('vtab-cork').classList.remove('on');
+  document.getElementById('vtab-notes').classList.remove('on');
+  renderDash();
+}
+
+function showMainView() {
+  document.getElementById('dash-view').style.display='none';
+  switchView('write');
+}
+
+function hideAllViews() {
+  ['dash-view','write-view','cork-view','notes-view'].forEach(function(v){document.getElementById(v).style.display='none';});
+}
+
+function switchView(v) {
+  hideAllViews();
+  currentView=v;
+  document.getElementById(v+'-view').style.display='';
+  ['write','cork','notes'].forEach(function(t){document.getElementById('vtab-'+t).classList.toggle('on',t===v);});
+  if(v==='cork')renderCork();
+  if(v==='notes')renderNotesList();
+}
+
+/* ── PROJECT MODAL ── */
+function openNewProject() {
+  isEditingProject=false;
+  document.getElementById('proj-modal-title').textContent='New Project';
+  document.getElementById('p-title').value='';document.getElementById('p-desc').value='';document.getElementById('p-target').value='';
+  document.getElementById('p-err').textContent='';
+  document.getElementById('project-overlay').style.display='flex';
+  setTimeout(function(){document.getElementById('p-title').focus();},80);
+}
+function openProjectModal(isEdit) {
+  if(!P)return;
+  isEditingProject=true;
+  document.getElementById('proj-modal-title').textContent='Edit Project';
+  document.getElementById('p-title').value=P.title||'';
+  document.getElementById('p-desc').value=P.description||'';
+  document.getElementById('p-target').value=P.target_words||'';
+  document.getElementById('p-err').textContent='';
+  document.getElementById('project-overlay').style.display='flex';
+}
+function closeProjectModal(){document.getElementById('project-overlay').style.display='none';}
+async function saveProject() {
+  var title=document.getElementById('p-title').value.trim();
+  var desc=document.getElementById('p-desc').value.trim();
+  var target=parseInt(document.getElementById('p-target').value)||0;
+  if(!title){document.getElementById('p-err').textContent='Please add a title.';return;}
+  var now=new Date().toISOString();
+  if(isEditingProject&&P){
+    var res=await sb.from('od_projects').update({title:title,description:desc,target_words:target,updated_at:now}).eq('id',P.id);
+    if(res.error){document.getElementById('p-err').textContent='Error: '+res.error.message;return;}
+    P.title=title;P.description=desc;P.target_words=target;
+    document.getElementById('binder-project').textContent=title;
+  } else {
+    var res=await sb.from('od_projects').insert({user_id:currentUser.id,title:title,description:desc,target_words:target,words_written:0,updated_at:now}).select().single();
+    if(res.error){document.getElementById('p-err').textContent='Error: '+res.error.message;return;}
+    P=res.data;projects.unshift(P);
+    document.getElementById('binder-project').textContent=P.title;
+    await loadDocs();await loadNotes();await loadCards();
+    showMainView();
+  }
+  closeProjectModal();await loadProjects();toast('Project saved');
+}
+async function deleteProject(id) {
+  if(!confirm('Delete this project and all its content? This cannot be undone.'))return;
+  await sb.from('od_projects').delete().eq('id',id);
+  if(P&&P.id===id){P=null;docs=[];notes=[];cards=[];currentDoc=null;}
+  await loadProjects();showDash();toast('Project deleted');
+}
+
+/* ── DOCUMENTS ── */
+async function loadDocs() {
+  if(!P)return;
+  var res=await sb.from('od_documents').select('*').eq('project_id',P.id).order('position',{ascending:true});
+  if(res.error){toast('Error loading documents');return;}
+  docs=res.data||[];renderBinder();
+}
+
+function renderBinder() {
+  var ul=document.getElementById('binder-docs');ul.innerHTML='';
+  if(!docs.length){
+    ul.innerHTML='<li style="padding:8px 20px;font-size:11px;color:#555;font-style:italic">No chapters yet — add one above</li>';return;
+  }
+  docs.forEach(function(doc){
+    var li=document.createElement('li');li.className='binder-item'+(currentDoc&&currentDoc.id===doc.id?' on':'');
+    li.innerHTML='<span class="binder-item-icon">📄</span>'
+      +'<span class="binder-item-title">'+esc(doc.title||'Untitled')+'</span>'
+      +'<span class="binder-item-wc">'+numFmt(doc.word_count||0)+'</span>'
+      +'<button class="binder-item-del" onclick="event.stopPropagation();deleteDoc(\''+doc.id+'\')" title="Delete">✕</button>';
+    li.addEventListener('click',function(){openDoc(doc.id);switchView('write');});
+    ul.appendChild(li);
+  });
+}
+
+async function addDocument() {
+  if(!P){toast('Open a project first');return;}
+  var pos=docs.length;
+  var res=await sb.from('od_documents').insert({project_id:P.id,user_id:currentUser.id,title:'Untitled',content:'',position:pos,word_count:0,synopsis:''}).select().single();
+  if(res.error){toast('Error adding document');return;}
+  docs.push(res.data);renderBinder();openDoc(res.data.id);switchView('write');
+  setTimeout(function(){var t=document.getElementById('doc-title-input');if(t){t.focus();t.select();}},50);
+}
+
+function openDoc(id) {
+  var doc=docs.find(function(d){return d.id===id;});
+  if(!doc)return;
+  currentDoc=doc;
+  document.getElementById('doc-title-input').value=doc.title||'';
+  document.getElementById('doc-synopsis-input').value=doc.synopsis||'';
+  document.getElementById('doc-editor').textContent=doc.content||'';
+  updateDocWc();renderBinder();
+}
+
+function onDocTitleChange(){if(!currentDoc)return;currentDoc.title=document.getElementById('doc-title-input').value;scheduleDocSave();}
+function onDocSynopsisChange(){if(!currentDoc)return;currentDoc.synopsis=document.getElementById('doc-synopsis-input').value;scheduleDocSave();}
+function onEditorInput(){if(!currentDoc)return;currentDoc.content=document.getElementById('doc-editor').textContent;updateDocWc();scheduleDocSave();}
+
+function updateDocWc(){
+  if(!currentDoc)return;
+  var text=document.getElementById('doc-editor').textContent.trim();
+  var wc=text?text.split(/\s+/).length:0;
+  currentDoc.word_count=wc;
+  document.getElementById('doc-wc').textContent=numFmt(wc);
+  updateWcDisplay();renderBinder();
+}
+
+function updateWcDisplay(){
+  var total=docs.reduce(function(s,d){return s+(d.word_count||0);},0);
+  if(P){P.words_written=total;}
+  var target=P&&P.target_words?P.target_words:0;
+  var pct=target>0?Math.min(100,Math.round((total/target)*100)):null;
+  document.getElementById('wc-display').innerHTML='<span>'+numFmt(total)+'</span>'+(target?' / '+numFmt(target)+' words ('+(pct)+'%)':' words');
+  document.getElementById('proj-wc-inline').textContent=numFmt(total);
+}
+
+function scheduleDocSave(){clearTimeout(docSaveTimer);docSaveTimer=setTimeout(saveCurrentDoc,2000);}
+async function saveCurrentDoc(){
+  if(!currentDoc)return;
+  var res=await sb.from('od_documents').update({title:currentDoc.title,content:currentDoc.content,synopsis:currentDoc.synopsis,word_count:currentDoc.word_count,updated_at:new Date().toISOString()}).eq('id',currentDoc.id);
+  if(res.error){toast('Auto-save failed');return;}
+  // update project word count
+  if(P){await sb.from('od_projects').update({words_written:P.words_written,updated_at:new Date().toISOString()}).eq('id',P.id);}
+}
+
+async function deleteDoc(id){
+  if(!confirm('Delete this chapter/scene?'))return;
+  await sb.from('od_documents').delete().eq('id',id);
+  docs=docs.filter(function(d){return d.id!==id;});
+  if(currentDoc&&currentDoc.id===id){
+    currentDoc=null;
+    document.getElementById('doc-title-input').value='';
+    document.getElementById('doc-editor').textContent='';
+    document.getElementById('doc-synopsis-input').value='';
+    if(docs.length>0)openDoc(docs[0].id);
+  }
+  renderBinder();updateWcDisplay();toast('Section deleted');
+}
+
+/* ── NOTES ── */
+async function loadNotes(){
+  if(!P)return;
+  var res=await sb.from('od_notes').select('*').eq('project_id',P.id).order('position',{ascending:true});
+  if(res.error)return;notes=res.data||[];
+}
+
+function renderNotesList(){
+  var list=document.getElementById('notes-list');list.innerHTML='';
+  if(!notes.length){list.innerHTML='<div style="padding:14px;font-size:12px;color:var(--ink-faint);font-style:italic">No notes yet</div>';return;}
+  var icons={'general':'📝','character':'👤','research':'🔍','worldbuilding':'🌍','plot':'🗺️'};
+  notes.forEach(function(note){
+    var item=document.createElement('div');item.className='note-item'+(currentNote&&currentNote.id===note.id?' on':'');
+    item.innerHTML='<span class="note-item-icon">'+(icons[note.note_type]||'📝')+'</span>'
+      +'<span class="note-item-title">'+esc(note.title||'Untitled')+'</span>'
+      +'<button class="note-item-del" onclick="event.stopPropagation();deleteNote(\''+note.id+'\')" title="Delete">✕</button>';
+    item.addEventListener('click',function(){openNote(note.id);});
+    list.appendChild(item);
+  });
+}
+
+async function addNote(){
+  if(!P){toast('Open a project first');return;}
+  var res=await sb.from('od_notes').insert({project_id:P.id,user_id:currentUser.id,title:'Untitled Note',content:'',note_type:'general',position:notes.length}).select().single();
+  if(res.error){toast('Error adding note');return;}
+  notes.push(res.data);renderNotesList();openNote(res.data.id);
+  setTimeout(function(){var t=document.getElementById('note-title-input');if(t){t.focus();t.select();}},50);
+}
+
+function openNote(id){
+  var note=notes.find(function(n){return n.id===id;});if(!note)return;
+  currentNote=note;
+  document.getElementById('note-title-input').value=note.title||'';
+  document.getElementById('note-type-select').value=note.note_type||'general';
+  document.getElementById('note-body').textContent=note.content||'';
+  document.getElementById('note-editor-wrap').style.display='';
+  document.getElementById('notes-empty').style.display='none';
+  renderNotesList();
+}
+
+function onNoteTitleChange(){if(!currentNote)return;currentNote.title=document.getElementById('note-title-input').value;scheduleNoteSave();}
+function onNoteTypeChange(){if(!currentNote)return;currentNote.note_type=document.getElementById('note-type-select').value;scheduleNoteSave();}
+function onNoteBodyChange(){if(!currentNote)return;currentNote.content=document.getElementById('note-body').textContent;scheduleNoteSave();}
+function scheduleNoteSave(){clearTimeout(noteSaveTimer);noteSaveTimer=setTimeout(saveCurrentNote,2000);}
+async function saveCurrentNote(){
+  if(!currentNote)return;
+  await sb.from('od_notes').update({title:currentNote.title,content:currentNote.content,note_type:currentNote.note_type,updated_at:new Date().toISOString()}).eq('id',currentNote.id);
+  renderNotesList();
+}
+async function deleteNote(id){
+  if(!confirm('Delete this note?'))return;
+  await sb.from('od_notes').delete().eq('id',id);
+  notes=notes.filter(function(n){return n.id!==id;});
+  if(currentNote&&currentNote.id===id){currentNote=null;document.getElementById('note-editor-wrap').style.display='none';document.getElementById('notes-empty').style.display='';}
+  renderNotesList();toast('Note deleted');
+}
+
+/* ── CORKBOARD ── */
+async function loadCards(){
+  if(!P)return;
+  var res=await sb.from('od_cards').select('*').eq('project_id',P.id).order('position',{ascending:true});
+  if(res.error)return;cards=res.data||[];
+}
+
+function renderCork(){
+  var grid=document.getElementById('cork-grid');grid.innerHTML='';
+  cards.forEach(function(card){
+    var el=document.createElement('div');el.className='cork-card';
+    el.innerHTML='<div class="cork-card-title">'+esc(card.title)+'</div>'
+      +'<div class="cork-card-synopsis">'+esc(card.synopsis||'No synopsis')+'</div>'
+      +'<button class="cork-card-del" onclick="event.stopPropagation();deleteCard(\''+card.id+'\')" title="Delete">✕</button>';
+    el.addEventListener('click',function(){openCardModal(card);});
+    grid.appendChild(el);
+  });
+  var addBtn=document.createElement('button');addBtn.className='cork-add';addBtn.textContent='+ Add Card';
+  addBtn.addEventListener('click',addCard);grid.appendChild(addBtn);
+}
+
+function addCard(){document.getElementById('c-title').value='';document.getElementById('c-synopsis').value='';document.getElementById('c-err').textContent='';editingCardId=null;document.getElementById('card-overlay').style.display='flex';setTimeout(function(){document.getElementById('c-title').focus();},80);}
+function openCardModal(card){editingCardId=card.id;document.getElementById('c-title').value=card.title||'';document.getElementById('c-synopsis').value=card.synopsis||'';document.getElementById('c-err').textContent='';document.getElementById('card-overlay').style.display='flex';}
+function closeCardModal(){document.getElementById('card-overlay').style.display='none';editingCardId=null;}
+async function saveCard(){
+  var title=document.getElementById('c-title').value.trim();
+  if(!title){document.getElementById('c-err').textContent='Please add a title.';return;}
+  var synopsis=document.getElementById('c-synopsis').value.trim();
+  if(editingCardId){
+    var res=await sb.from('od_cards').update({title:title,synopsis:synopsis}).eq('id',editingCardId);
+    if(res.error){document.getElementById('c-err').textContent='Error: '+res.error.message;return;}
+    var idx=cards.findIndex(function(c){return c.id===editingCardId;});
+    if(idx>-1){cards[idx].title=title;cards[idx].synopsis=synopsis;}
+  } else {
+    var res=await sb.from('od_cards').insert({project_id:P.id,user_id:currentUser.id,title:title,synopsis:synopsis,position:cards.length}).select().single();
+    if(res.error){document.getElementById('c-err').textContent='Error: '+res.error.message;return;}
+    cards.push(res.data);
+  }
+  closeCardModal();renderCork();toast('Card saved');
+}
+async function deleteCard(id){
+  if(!confirm('Delete this card?'))return;
+  await sb.from('od_cards').delete().eq('id',id);
+  cards=cards.filter(function(c){return c.id!==id;});renderCork();toast('Card deleted');
+}
+
+/* ── SAVE / AUTO SAVE ── */
+async function doSave(){
+  await saveCurrentDoc();await saveCurrentNote();
+  if(P){await sb.from('od_projects').update({words_written:P.words_written||0,updated_at:new Date().toISOString()}).eq('id',P.id);}
+  toast('✓ Saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+}
+function startAutoSave(){if(saveTimer)clearInterval(saveTimer);saveTimer=setInterval(doSave,30000);}
+function doPrint(){doSave();window.print();}
+
+/* ── BINDER SHOW/HIDE ── */
+function showBinder(){document.getElementById('binder').style.display='flex';document.getElementById('main').style.marginLeft='240px';document.getElementById('binder-open').style.display='none';}
+function hideBinder(){document.getElementById('binder').style.display='none';document.getElementById('main').style.marginLeft='0';document.getElementById('binder-open').style.display='block';}
+
+/* ── HELPERS ── */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function numFmt(n){return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2400);}
+function toggleSection(){}
+document.addEventListener('click',function(){closeBurger();});
+
+/* ── BOOT ── */
+document.addEventListener('DOMContentLoaded', async function(){
+  var sess=await sb.auth.getSession();
+  if(sess.data.session){
+    currentUser=sess.data.session.user;
+    document.getElementById('auth-overlay').style.display='none';
+    onSignedIn();
+  }
+  document.getElementById('a-pass').addEventListener('keydown',function(e){if(e.key==='Enter')doAuth();});
+});
+</script>
+</body>
+</html>
